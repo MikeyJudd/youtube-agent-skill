@@ -124,6 +124,9 @@ def validate(kind, data, previous, root):
             data["input_sha256"] = fingerprints(root, data["plan"])
             if "provenance" in data:
                 rights.validate(data["provenance"], data["input_sha256"])
+        elif "provenance" in data:
+            # An imported file is hashed at the render step. Check the shape early.
+            rights.outline(data["provenance"])
     if kind == "render":
         from production.render import fingerprints, render, verify
 
@@ -233,6 +236,7 @@ def execute(db, args, root):
     require(args.revision == rev and args.step == kind, "stale step or revision, check run")
     event_revision = rev
     payload: dict = {"step": kind}
+    blocked: dict | None = None
     event = action
     if action == "cancel":
         status = "canceled"
@@ -269,11 +273,25 @@ def execute(db, args, root):
                 require(hashes == media["input_sha256"], "assets changed")
             else:
                 hashes = {render["filename"]: render["sha256"]}
-            rights.validate(media.get("provenance"), hashes, publishing=True)
+            try:
+                rights.validate(
+                    media.get("provenance"),
+                    hashes,
+                    publishing=True,
+                    root=root,
+                    description=previous("packaging")["description"],
+                    imported="plan" not in media,
+                )
+            except rights.RightsBlocked as exc:
+                blocked = {"step": kind, "reason": str(exc), "codes": exc.codes}
+                blocked["issues"] = exc.issues
         event = kind
         if action == "approve":
             require(args.actor and args.actor.strip(), "explicit human --actor required")
             payload = {"approval": kind, "execution_authorized": False}
+            if blocked:
+                # Keep the refused attempt in the audit history. Stage and status do not move.
+                event, payload = "rights_blocked", blocked
         else:
             job = worker.current.get()
             if job is not None:
@@ -311,7 +329,9 @@ def execute(db, args, root):
                 db.execute("BEGIN IMMEDIATE")
                 require(not job.stale or not job.stale(), "project changed, result not committed")
                 job.log("ledger_result", result=event)
-        if status == "pending" and stage != "analytics_review":
+        if blocked:
+            pass
+        elif status == "pending" and stage != "analytics_review":
             stage = list(STAGES)[list(STAGES).index(stage) + 1]
         elif status == "pending":
             samples = db.execute(
@@ -344,7 +364,7 @@ def execute(db, args, root):
         "status": status,
         "revision": rev,
         "event": event,
-        **({"reason": payload["reason"]} if event == "failure" else {}),
+        **({"reason": payload["reason"]} if event in ("failure", "rights_blocked") else {}),
     }
 
 
@@ -439,7 +459,7 @@ def main():
             )
     else:
         print(json.dumps(result, indent=2))
-    if isinstance(result, dict) and result.get("event") == "failure":
+    if isinstance(result, dict) and result.get("event") in ("failure", "rights_blocked"):
         sys.exit(1)
 
 

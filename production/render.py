@@ -163,18 +163,8 @@ def encode(args: list[str], folder: Path, frames: int) -> None:
     worker.run(command, worker.limits().timeout, progress, frames)
 
 
-def render(root: Path, name: str, plan: dict) -> dict:
-    root = root.absolute()
-    require(
-        root.is_dir() and not any(p.is_symlink() for p in (root, *root.parents)), "unsafe workspace"
-    )
-    require(
-        isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}\.mp4", name),
-        "expected new MP4 basename",
-    )
-    destination = root / name
-    job = worker.current.get()
-
+def timeline(root: Path, plan: dict) -> tuple[list[str], list[str], str, tuple[int, int, int, int]]:
+    """Validate a plan and build its video graph. Returns inputs, filters, label and geometry."""
     require(
         isinstance(plan, dict)
         and set(plan)
@@ -266,8 +256,25 @@ def render(root: Path, name: str, plan: dict) -> dict:
     if overlap and len(clips) > 2:
         filters.append(f"{label}fps={fps},trim=end_frame={total}[timeline]")
         label = "[timeline]"
+    require(total <= fps * 3600, "timeline over one hour")
+    return inputs, filters, label, (width, height, fps, total)
+
+
+def render(root: Path, name: str, plan: dict) -> dict:
+    root = root.absolute()
+    require(
+        root.is_dir() and not any(p.is_symlink() for p in (root, *root.parents)), "unsafe workspace"
+    )
+    require(
+        isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}\.mp4", name),
+        "expected new MP4 basename",
+    )
+    destination = root / name
+    job = worker.current.get()
+
+    inputs, filters, label, spec = timeline(root, plan)
+    clips, fps, total = plan["clips"], spec[2], spec[3]
     duration = total / fps
-    require(duration <= 3600, "timeline over one hour")
     narration = asset(root, plan.get("narration", ""), (".wav",))
     delay = plan.get("delay_ms", 0)
     require(
@@ -287,7 +294,6 @@ def render(root: Path, name: str, plan: dict) -> dict:
         validate_srt(subs.read_text(encoding="utf-8-sig"), duration)
         inputs += ["-protocol_whitelist", "file", "-f", "srt", "-i", str(subs)]
         maps += ["-map", f"{len(clips) + 1}:s", "-c:s", "mov_text", "-disposition:s:0", "default"]
-    spec = (width, height, fps, total)
     sources = fingerprints(root, plan) if job else {}
     key = hashlib.sha256(json.dumps([plan, sources], sort_keys=True).encode()).hexdigest()
     if job and job.recover(destination, key):
@@ -323,7 +329,7 @@ def render(root: Path, name: str, plan: dict) -> dict:
             temp.parent,
             total,
         )
-        info = verify(temp, (width, height, fps, total), "subtitles" in plan)
+        info = verify(temp, spec, "subtitles" in plan)
         if job:
             require(fingerprints(root, plan) == sources, "media changed during render")
             job.publish(temp, destination, key)

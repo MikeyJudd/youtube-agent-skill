@@ -1,8 +1,53 @@
-# Claude Code development handoff
+# Development handoff
 
 Snapshot on 2026-12-30 for Pantheon, a personal Ubuntu 24.04 LTS headless machine with 32 GB shared RAM and a separate data SSD. Work as `jarvis`.
 
-**Open the existing checkout. The implementation is uncommitted.** A fresh clone, a checkout of HEAD or a patch made with `git diff` alone will omit the new platform code. Preserve the entire working directory. The current request ends at documentation. Wait for an implementation assignment before starting the next task.
+**The work is committed on `feature/production-platform` but not pushed.** Until it is pushed this checkout is the only copy. Ignored local data such as `.render-demo/` and `.venv/` is not in Git.
+
+## Current state
+
+Claude Code took over from Codex on 2026-12-30, rechecked the reported results and finished the five assigned priorities as far as they go without approval. Sections below the line "Codex handoff" are the earlier snapshot. Where they differ, this section wins.
+
+|Priority|State|Waiting for|
+|---|---|---|
+|1 Production media|Measurement tools and a high-motion synthetic stress run done|Camera footage, maintained FFmpeg, GPU access|
+|2 Recovery|Done, see [RECOVERY.md](RECOVERY.md)|A real reboot test, if wanted|
+|3 Narration|Research, scripts, measurement and baseline done, see [NARRATION.md](NARRATION.md)|Approval to install and download|
+|4 Rights|Done, see [RIGHTS.md](RIGHTS.md)|Nothing|
+|5 Analytics|Done for table and retention exports, see [ANALYTICS.md](ANALYTICS.md)|One real export to confirm column names|
+
+|New or changed|Purpose|
+|---|---|
+|production/validate.py|Sync, subtitle, picture quality and resource measurements|
+|production/recovery.py|Read-only inventory, deletion guard, verified copy|
+|production/rights.py|Version 2 records, publishing review, audit report|
+|production/analytics.py|Studio export history, reports, metric export|
+|production/narration.py|Measurements for any narration WAV|
+|production/_limits.py|Workers now use separate physical cores first|
+|production/render.py|`timeline()` split out so validation can rebuild the plan. Output is unchanged.|
+|production/__main__.py|Refused publishing approvals are saved as `rights_blocked` events|
+|tests/stress_media.py, tests/narration_baseline.py|Fixture generators, run by hand|
+
+Decisions to know about:
+
+- Older 13-field rights records no longer pass the two publishing gates. They still load and render. No saved project was eligible before, so none lost clearance.
+- Analytics uses its own `analytics.sqlite`. The ledger schema did not change.
+- `memory_mb` limits virtual address space. Raise it together with `threads`.
+- `.render-demo/stress/` (several GB) and `.render-demo/eight-recovery-copy/` are ignored test output from this phase. They may be deleted with the owner's approval. All other `.render-demo` content is Codex's evidence and was not modified.
+
+### Run the checks
+
+Use the environment commands under "Continuing development" below. The last run passed 174 tests with 86.59% coverage. To finish in about 20 seconds, start one `unittest discover -p` process per test file, each with its own `COVERAGE_FILE`, then run `coverage combine`.
+
+### Next steps
+
+1. Get the approvals listed in [the roadmap](ROADMAP.md).
+2. Render camera footage and run `production.validate output --media-kind camera`.
+3. Run the narration trial in NARRATION.md and build an adapter for the winner.
+
+---
+
+# Codex handoff, historical
 
 ## Start here
 

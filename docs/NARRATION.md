@@ -1,26 +1,81 @@
-# Local narration candidates for Pantheon
+# Local narration evaluation
 
-Recommend auditioning **Piper first**, on CPU, using an exact, reviewed voice revision.
-For US English consider the retrained Sam medium model if its training chain and use
-terms check out. Compare Kokoro second for delivery quality. Keep the existing eSpeak
-NG fixture for rapid timing tests. No new engine was installed, no model was downloaded
-and no voice was cloned in this evaluation.
+**Recommendation: trial Kokoro 82M first for quality and Piper with the `ljspeech` or `norman`
+voice as the lightweight alternative.** Both can run on the CPU and both have a usable
+commercial path. This replaces the earlier suggestion to start with Piper alone. Its own
+documentation now shows which voices to avoid, and Kokoro's weights carry one clear license.
+Neither engine is installed, no model was downloaded and nothing was heard. Quality comments
+below come from the publishers.
 
-|Candidate|Delivery and voices|CPU, memory and acceleration|Setup and long scripts|Commercial review|
-|---|---|---|---|---|
-|[eSpeak NG](https://github.com/espeak-ng/espeak-ng)|Compact formant voice, clear for tests but mechanical for extended listening. More than 100 languages and accents.|CPU only in this workflow. Least memory pressure expected. No neural weights.|Existing test wheel with native callback. Feed one utterance at a time. Useful for validating alignment and pauses.|GPL software. Review distribution and voice data separately. Keep test outputs private.|
-|[Piper](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/API_PYTHON.md)|Neural voices vary by recording and language. Good first candidate for consistent explanatory speech. [Voice catalog](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/sam/medium) lists 35 languages.|CPU ONNX inference with optional CUDA via onnxruntime-gpu. Example medium voice is about 63 MB on disk. Lower expected footprint than Kokoro.|Moderate. Python package, model and matching configuration. Reuse one loaded voice, stream sentence chunks and insert measured silence.|[Engine GPL-3.0-or-later](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md). Check every base dataset and model card against the [commercial use notes](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md). Names can survive retraining. Older Lessac-derived copies may have restrictive terms.|
-|[Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)|Promising for expressive delivery. [Voice guide](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) lists 20 US and eight British English voices and multilingual choices.|82 million parameters, roughly 328 MB for FP32 weights alone. [ONNX implementation](https://github.com/thewh1teagle/kokoro-onnx) reports near real time on Apple M1. That does not establish Pantheon speed. CPU or compatible accelerator via runtime.|More moving parts. Python pipeline or ONNX plus voices and language front end. Split at punctuation, aim for 100–200 tokens, check short fragments and names.|Apache 2.0 weights. Check voice pack, conversion and phonemizer licenses, attribution and any voice restrictions separately.|
+Sources were read on 2026-12-30.
 
-Disk sizes are not RAM measurements. No unapproved neural benchmarks or subjective voice
-tests were performed. No GPU assumed. With 32 GB shared memory, start with one CPU-only
-voice process, two available logical CPUs and a 4 GiB trial budget, separate from encoding.
-Measure real-time factor (elapsed seconds divided by generated seconds), peak RSS and
-first-sentence latency on the same 90-second script. Test an eight-minute script only
-after checking pronunciation, listening fatigue, pacing and gaps. Compare blind at
-matched loudness. Prefer a real-time factor below 1, no clipped words, consistent names
-and approved model provenance. Save segment durations and checksums for selective retries.
+|Question|Piper|Kokoro 82M|
+|---|---|---|
+|Engine license|[GPL-3.0-or-later](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md)|[Apache 2.0 weights](https://huggingface.co/hexgrad/Kokoro-82M). The [ONNX package](https://github.com/thewh1teagle/kokoro-onnx) is MIT. Its espeak-ng and phonemizer dependencies are GPL-3.0.|
+|Voice license|Separate for every voice, see below|Published with the Apache 2.0 weights. The card says training used permissive or non-copyrighted audio.|
+|English voices|Many US and British voices of varying quality|20 American and 8 British. The [publisher's grades](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) run from A (`af_heart`) to F+. Best male voices are C+.|
+|Published speed|No CPU benchmark|"Near real-time" on an Apple M1, no figures|
+|Published memory|None for CPU|None. Model file about 300 MB, or 110 MB quantized.|
+|Long scripts|Returns one chunk per sentence. The caller adds pauses.|Best at 100 to 200 tokens per chunk, weak below 20, rushed above 400|
+|Python|`pip install piper-tts`, module `piper_tts`|`pip install kokoro-onnx`, Python 3.10 to 3.14. The original `kokoro` package also needs a system espeak-ng.|
+|Acceleration|NVIDIA CUDA through onnxruntime-gpu|GPU listed as supported, without details|
+|On Pantheon|CPU only. No AMD support is documented.|CPU only. No AMD support is documented.|
 
-Before acquiring anything, approve the exact engine, voice, version, download source,
-license evidence and storage budget. Model terms do not establish individual consent.
-Keep credentials and user data out of benchmark material.
+## Piper voices and commercial use
+
+Piper grants no rights to its voices. They depend on every dataset in the training chain, and
+the project keeps a [commercial use list](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md).
+
+|Voice (US English)|Dataset terms|Publisher's commercial list|
+|---|---|---|
+|ljspeech, norman, john, kristin|Public domain|Listed|
+|joe|CC0|Listed|
+|sam|Apache 2.0, CC0 base|Listed|
+|lessac|Research only. Commercial use of its output is excluded.|**Avoid**|
+|ryan|CC BY-NC-SA 4.0|**Avoid**|
+|amy, bryce|License or base not documented|**Avoid**|
+
+Some voices were retrained in late 2026 under the same filename. An older download can still
+descend from lessac. Check the Training line of the exact model card and save it as rights
+evidence. The GPL covers the engine when it is distributed. Whether that matters here depends
+on how you share this project, so keep the engine as a separate program and get legal advice
+before bundling it. None of this is legal advice.
+
+## Test material
+
+Every engine gets the same files from `templates/narration/`.
+
+|Test|Input|What it shows|
+|---|---|---|
+|Standard|`standard.txt`, 226 words|Naturalness, pacing, a question, numbers and names|
+|Pronunciation|`pronunciation.txt`, 83 words|Dates, units, homographs, place names, currency|
+|Long form|`standard.txt` read 7 times without a restart, over 8 minutes|Drift. Identical passes make any change in pace or level visible.|
+
+`python -m production.narration voice.wav --script FILE --elapsed SECONDS --repeats N` measures
+any engine the same way: length, words per minute, real-time factor (synthesis time divided by
+audio length), clipping, pauses and level drift. It cannot judge naturalness or wrong words.
+
+### Baseline with the installed eSpeak NG test voice
+
+|Input|Audio|Real-time factor|Words per minute|Longest pause|Level drift|
+|---|---:|---:|---:|---:|---:|
+|standard, once|71.6 s|0.0013|189|0.56 s|-0.45 dB|
+|standard, 5 passes|357.9 s|0.0013|189|0.56 s|-0.01 dB|
+|pronunciation|38.5 s|0.0012|129|0.52 s|0.14 dB|
+
+Measured on Pantheon with `tests/narration_baseline.py`. This voice is mechanical and only a
+floor for comparison. Neural engines will be far slower.
+
+## Proposed trial, needs approval
+
+1. A separate virtual environment outside this checkout's `.venv`, on the data disk.
+2. Install `kokoro-onnx` with `kokoro-v1.0.onnx` and `voices-v1.0.bin`, and `piper-tts` with
+   the medium `ljspeech` and `norman` voices. Allow 2 GB. Pin versions, record every checksum and
+   save each model card.
+3. Run the three tests with two CPU threads and a 4 GiB ceiling. Record speed and peak memory.
+4. Listen blind at matched loudness. Pass marks: real-time factor under 1, no clipping, no
+   wrong words in the standard script, level drift under 1 dB.
+5. Build an adapter only for the winner, with voice and license recorded as a version 2
+   [rights record](RIGHTS.md) of origin `ai_generated`.
+
+No system packages, voice cloning, accounts or payments are involved.

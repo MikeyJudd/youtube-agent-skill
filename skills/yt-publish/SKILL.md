@@ -11,4 +11,4 @@ Keep normal tool permissions. Ask before writes or delegation. No network, accou
 Use validated paths and argument arrays. Leave approvals to the human operator.
 Resolve paths from the reviewed fork checkout. If unavailable, request manual handoff.
 
-Inspect approved revision, render hash, rights, title validation, captions, disclosure, audience and visibility choices. Require publication approval before handoff. Never upload or schedule. Only accept a human receipt after publication.
+Inspect approved revision, render hash, rights, title validation, captions, disclosure, audience and visibility choices. Run `python -m production.rights ROOT ID` and stop on any blocking issue. Require publication approval before handoff. Never upload or schedule. Only accept a human receipt after publication.

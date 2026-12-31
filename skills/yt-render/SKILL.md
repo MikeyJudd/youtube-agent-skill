@@ -16,3 +16,5 @@ rights and authorized destination. Provide a media plan for review. With explici
 use the production advance media and render steps. Preserve inputs, report FFprobe results
 and stop for playback review. Never sign gates. If native tools are missing, return the plan
 and identify missing tools. Never report a planned render as completed.
+
+Check a finished render with `python -m production.validate output` and state truthfully whether the footage is camera or synthetic. For interrupted work use `python -m production.recovery inventory`, never delete files.

@@ -110,7 +110,18 @@ class Workflow(unittest.TestCase):
             ai_generated=False,
             verified=True,
             approved=True,
+            origin="original",
+            expires="perpetual",
+            attribution_required=False,
+            restrictions=[],
+            evidence=[],
         )
+        part = {k: v for k, v in record.items() if k != "sha256"}
+        record["version"] = 2
+        record["components"] = [
+            dict(part, name="blue card", kind="graphics"),
+            dict(part, name="no sound", kind="silence"),
+        ]
         self.step(
             "media",
             assets="test",

@@ -135,7 +135,7 @@ and fixture generators do not provide the full workflow protections.
 |Setting|Default|Behavior|
 |---|---:|---|
 |memory_mb|4096|Linux RLIMIT_AS per native process in MiB. Virtual memory, not aggregate RSS.|
-|cpus|2|Hard affinity to at most this many permitted logical CPUs, with niceness increased by 8. No bandwidth reservation.|
+|cpus|2|Hard affinity to at most this many logical CPUs, one per physical core first, with niceness increased by 8. No bandwidth reservation.|
 |threads|2|FFmpeg video decoder, complex filter and encoder options. Helper threads can exceed this count.|
 |cpu_seconds|5400|Hard CPU-time limit for each native process, summed across threads.|
 |timeout|3600|Monotonic job deadline checked around subprocess work, normally every 250 ms. Probe and decoder calls also have their own timeouts. File hashing and SQLite operations can exceed the deadline.|
@@ -143,7 +143,12 @@ and fixture generators do not provide the full workflow protections.
 |reserve_mb|4096|Best-effort free space floor in MiB before and during processing. Other writers may race the check.|
 |concurrency|1|Nonblocking flock slots per workspace, maximum four. Identical project and revision cannot run concurrently. Other workspaces have independent slots.|
 
-All workers use the same first permitted CPUs. Increasing concurrency may slow every
+Raise memory_mb together with threads. The limit counts virtual address space, which grows
+with threads and with every open clip. Eight 1080p clips with six threads failed at 4096 while
+using only 411 MiB of real memory, and worked at 6144. Long or grainy videos may also need more
+cpu_seconds and temp_mb. See [the measurements](BENCHMARK.md#planning-limits).
+
+All workers use the same permitted CPUs. Increasing concurrency may slow every
 job. Start with one job on the shared 32 GB host. Avoid running multiple workspaces
 simultaneously. Child limits are set before exec by an isolated Python launcher.
 The controller, SQLite, in-memory captured diagnostics and other programs have no
@@ -170,7 +175,8 @@ FFmpeg stderr. Preserve .jobs together with ledger.sqlite and source and output 
    A restart can recover a matching staged or final file using the same plan,
    inputs and output name. The file is probed and decoded again. Conflicting files
    fail closed. A partial encode without verified evidence restarts from frame zero.
-4. After an abrupt kill, inspect orphan work-* directories under the job. Do not
+4. After an abrupt kill, run the read-only [inventory](RECOVERY.md) to classify orphan
+   work-* directories. Do not
    delete, reuse or move material needed for recovery. Orphans can consume disk
    until manually reviewed. Keep the same software version during recovery.
 5. `python -m production cancel 1 --step render --revision 1` cancels the project
@@ -182,39 +188,8 @@ FFmpeg stderr. Preserve .jobs together with ledger.sqlite and source and output 
 
 ## Rights records
 
-Add a provenance object to the media submission with one entry keyed by each
-actual plan filename including WAV and SRT. For an imported render supply a record
-for the finished file covering all embedded rights and keep the per-component
-evidence separately. Obtain hashes with `sha256sum -- opening.png` etc. The
-following noncommercial example illustrates the schema. Replace the digest with
-the real hash. Do not change commercial to true without documented permission.
-
-```json
-{
-  "provenance": {
-    "opening.png": {
-      "source": "fixture drawing code, revision 1",
-      "creator": "local fixture",
-      "license": "private test authorization",
-      "usage": "offline testing only",
-      "commercial": false,
-      "attribution": "none required",
-      "ai_generated": false,
-      "voice_rights": "no voice in this image",
-      "acquired": "2026-01-01",
-      "sha256": "replace with file digest",
-      "verified": true,
-      "approved": true,
-      "reviewer": "synthetic fixture only"
-    }
-  }
-}
-```
-
-Record voice consent scope or a synthetic voice license and version for narration.
-Save the original license and attribution evidence privately. Human verification,
-approval and explicit commercial clearance are required before final approval and
-again at publication handoff. Missing provenance permits private draft review only.
-Legacy projects without evidence must reject and resubmit a revision. The checks
-validate structure, flags and digests. They cannot establish truth, interpret
-contracts, authenticate reviewers or determine whether an attribution was displayed.
+Add a `provenance` object to the media submission, keyed by each plan filename including WAV
+and SRT, or by the finished filename for an imported video. The version 2 format, publishing
+checks and audit report are described in [RIGHTS.md](RIGHTS.md). Older 13-field records still
+work for private drafts but cannot pass the publishing gates. Without provenance only a
+private draft review is possible.

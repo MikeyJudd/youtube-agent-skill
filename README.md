@@ -38,6 +38,8 @@ python3 -m production run 1
 ```
 
 A fresh project reports `idea`, `pending`, required `topic`, action `approve`, revision 1.
+Also local: [render validation](docs/BENCHMARK.md), [recovery and backups](docs/RECOVERY.md),
+[rights records](docs/RIGHTS.md) and [channel analytics](docs/ANALYTICS.md) from Studio exports.
 See [operations and installation](docs/OPERATIONS.md), [verification log](docs/IMPLEMENTATION_STATUS.md)
 and [roadmap](docs/ROADMAP.md). No production upload, account access or media generation.
 

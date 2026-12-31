@@ -1,4 +1,90 @@
-# Time in motion — local 1080p benchmark
+# Render benchmarks
+
+**No camera footage has been tested.** Pantheon holds no suitable authorized clips. The two
+benchmarks here use generated video and are not evidence of real production performance.
+
+## High-motion stress run, 2026-12-30
+
+`tests/stress_media.py` makes native 1080p30 clips at 45 Mbps with fast panning over random
+texture and new grain in every frame, plus eSpeak speech without gaps. Grain is close to the
+worst case for an encoder, so camera footage will probably be faster and smaller. Everything
+ran through the real `advance` step with FFmpeg 6.0-static on a Ryzen 7 7730U.
+
+|Measure|1 minute, old CPU placement|1 minute, new CPU placement|8 minutes, 6 cores|
+|---|---:|---:|---:|
+|CPU and thread limit|2, sharing one core|2, separate cores|6, separate cores|
+|Encode|143.0 s|111.7 s|274.4 s|
+|Verification decode|20.4 s|20.4 s|68.0 s|
+|Whole step|165.0 s|133.8 s|351.8 s|
+|Speed against real time|0.36×|0.45×|1.36×|
+|CPU time|310 s|242 s|1,879 s|
+|Peak resident memory, whole process tree|468 MiB|475 MiB|1,020 MiB|
+|Peak extra disk in workspace|305 MiB|305 MiB|2,463 MiB|
+|Output bitrate|42.7 Mbps|42.7 Mbps|43.0 Mbps|
+
+Single runs. The two one-minute runs happened together, with asset generation also active for
+part of the time, so read the 19% saving as approximate. Their outputs were byte-identical.
+The old placement pinned work to logical CPUs 0 and 1, which are two threads of one core.
+
+|Output check|1 minute|8 minutes|
+|---|---:|---:|
+|Largest narration offset at 24 points|0 ms|0 ms|
+|Drift, first to last point|0 ms|0 ms|
+|Subtitle cues matching text and time|15 of 15|128 of 128|
+|Speech outside captions|0%|0%|
+|VMAF mean / minimum, every fifth frame|98.91 / 83.01|99.09 / 83.29|
+|Luma PSNR mean / minimum, every frame|42.05 / 37.15 dB|42.00 / 37.09 dB|
+|Chroma PSNR mean, weaker channel|43.56 dB|Not measured, check added later|
+|Speech level change, median|-0.07 dB|-0.07 dB|
+|Seconds of speech lost or over 10 dB off|0 of 56|0 of 478.5|
+|Problems found|None|None|
+
+Picture quality compares each output frame with the same frame rebuilt from the plan, so a
+dropped or shifted frame would show as a very low PSNR. Together with the narration offset this
+checks audio and video sync against the plan, to 0.125 ms for sound and one frame for picture.
+Whether captions say the right words, and playback on real devices, were not checked.
+
+### Planning limits
+
+The first eight-minute attempt failed after one second. `memory_mb` limits virtual address
+space, and six threads with eight open clips need more than 4096. It worked at 6144 in a
+separate test, and the run above used 8192. Two threads work at the default.
+
+At this worst-case load the [defaults](RENDERING.md#worker-configuration) are reached at about:
+
+|Default|Longest video|
+|---|---|
+|temp_mb 4096|13 minutes|
+|cpu_seconds 5400|26 minutes|
+|timeout 3600|27 minutes with 2 CPUs|
+
+These are estimates from the figures above. Raise the limits in `worker.json` for longer or
+grainier projects. Free disk was never below 1.8 TB.
+
+### Hardware encoding
+
+The Radeon GPU cannot be used now, for two reasons. This FFmpeg build has no VAAPI encoder, and
+`jarvis` is not in the `render` group that owns `/dev/dri/renderD128`. Ubuntu offers FFmpeg
+6.1.1, which needs approval to install. GPU encoding should cut CPU load a lot, but often looks
+worse at the same bitrate, so compare VMAF before adopting it.
+
+### Repeat
+
+After the environment setup in RENDERING.md:
+
+```bash
+python tests/stress_media.py .render-demo/new-run --minutes 1
+python -m production.validate capabilities
+python -m production.validate measure .render-demo/new-run -- python -m production advance 1 \
+  --root .render-demo/new-run --step render --revision 1 --file .render-demo/new-run/render.json
+python -m production.validate output .render-demo/new-run --plan plan.json --movie study.mp4 \
+  --media-kind synthetic
+```
+
+For real footage put the plan JSON in the workspace and use `--media-kind camera`. The kind is
+your statement. The tool cannot detect it.
+
+## Earlier low-motion run: Time in motion
 
 The original eight-minute private fixture is in `.render-demo/eight/study.mp4`.
 The files and SQLite workspace are ignored by Git. Reproduction needs the existing
@@ -49,7 +135,7 @@ The final benchmark exercised the corrected timeline. Later edits tightened reco
 identity and input rechecks, so repeat the test before using these timings as a baseline
 for an exact release build.
 
-## Reproduce in a fresh subdirectory
+### Reproduce in a fresh subdirectory
 
 Run from the checkout after the environment setup in RENDERING.md. The fixture
 script issues simulated approvals only inside a newly created private workspace.

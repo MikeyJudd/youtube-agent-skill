@@ -197,9 +197,12 @@ def supervise(root: Path, identity: str):
             job.log("finish")
 
 
+unsupervised: ContextVar[Limits | None] = ContextVar("unsupervised", default=None)
+
+
 def limits():
     job = current.get()
-    return job.limits if job else Limits()
+    return job.limits if job else unsupervised.get() or Limits()
 
 
 def run(args: list[str], timeout: float, progress: Path | None = None, frames: int = 0) -> str:

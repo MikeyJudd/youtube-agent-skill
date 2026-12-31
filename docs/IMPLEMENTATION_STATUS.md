@@ -1,6 +1,6 @@
 # Pantheon implementation log
 
-**Current entry point** — [Claude Code handoff](HANDOFF.md). Earlier sections are historical checkpoints. The third pass contains the latest full test results. The final entry records the documentation-only handoff.
+**Current entry point** — [Claude Code handoff](HANDOFF.md). Earlier sections are historical checkpoints. The last section, by Claude Code, contains the latest full test results.
 
 - [x] 0 Baseline. Clean feature/production-platform at e0ac1e7476e71bed780a6e2ae19a929e40146c87, plugin 1.2.0. Origin MikeyJudd and upstream utillayer as expected. No AGENTS.md or prior log. Python 3.12.16. `python3 -m unittest discover -s tests` exit 0 (42). python3 -m coverage, ruff and mypy unavailable (No module named). No installs or external checks.
 
@@ -150,3 +150,38 @@ the approvals described in ROADMAP.md.
 The documentation request is complete. After the owner authorizes development, start with the
 read-only orphan inventory tests in [the roadmap](ROADMAP.md). Preserve existing fixtures,
 uncommitted work and all approval boundaries.
+
+## Claude Code continuation, 2026-12-30
+
+Same checkout, branch and HEAD e0ac1e7. No installs, commits, pushes, network media or account access.
+
+- [x] Verified Codex's results first: 81 tests, 84.87% coverage, Ruff and mypy clean. All seven
+  demo ledgers pass integrity checks and match their video checksums. The saved eight-minute
+  timing log matches the reported figures.
+- [x] Priority 1, as far as local media allow. Added production/validate.py and
+  tests/stress_media.py. Rendered one and eight minutes of high-motion 1080p30 with continuous
+  speech, all checks passed. Found and fixed CPU placement on one shared core. Found that
+  memory_mb must rise with threads. No camera footage exists here, so realistic validation is
+  still open. See BENCHMARK.md.
+- [x] Priority 2. Added production/recovery.py and RECOVERY.md. A killed render was finished in
+  an isolated copy while the original stayed unchanged. Nothing was deleted from saved work.
+- [x] Priority 3, up to the approval point. Updated NARRATION.md from the publishers' pages,
+  added sample scripts, production/narration.py and an eSpeak baseline.
+- [x] Priority 4. Version 2 rights records, publishing review, recorded refusals and an audit
+  report. See RIGHTS.md. Older records can no longer publish.
+- [x] Priority 5. Added production/analytics.py for Studio tables and retention curves. See
+  ANALYTICS.md. Tested with invented files only.
+- [x] A separate review reproduced ten defects in the new code, including license wording such as
+  "unlicensed" passing the gate, empty evidence files, muted narration passing validation and
+  blank views lowering a total. Each has a regression test that failed before its fix.
+
+|Command|Result|
+|---|---|
+|unittest, all modules|174 passed, 0 skipped with FFmpeg|
+|New modules without FFmpeg on PATH|93 run, 8 skipped, 0 failed|
+|coverage report|86.59% combined, minimum 80%|
+|ruff check, ruff format --check|Passed|
+|mypy production skills tests|Passed, 37 files|
+|compileall, git diff --check|Passed|
+
+Only Python 3.12 was run. The code was checked against 3.9 syntax. Remote CI has not run.

@@ -100,12 +100,14 @@ print(json.dumps([len(os.sched_getaffinity(0))]+[resource.getrlimit(k)[0] for k 
             approved=True,
         )
         hashes = {"clip": item["sha256"]}
-        rights.validate({"clip": item}, hashes, True)
+        # Older records still support private drafts. Publishing needs a version 2 record.
+        rights.validate({"clip": item}, hashes)
+        with self.assertRaisesRegex(worker.RenderError, "legacy_record"):
+            rights.validate({"clip": item}, hashes, True)
         for key in item:
             with self.assertRaises(worker.RenderError):
-                rights.validate({"clip": {k: v for k, v in item.items() if k != key}}, hashes, True)
+                rights.validate({"clip": {k: v for k, v in item.items() if k != key}}, hashes)
         edits: list[dict] = [
-            dict(commercial=False),
             dict(approved=False),
             dict(verified=False),
             dict(sha256="b" * 64),
@@ -114,7 +116,7 @@ print(json.dumps([len(os.sched_getaffinity(0))]+[resource.getrlimit(k)[0] for k 
         ]
         for changes in edits:
             with self.assertRaises(worker.RenderError):
-                rights.validate({"clip": {**item, **changes}}, hashes, True)
+                rights.validate({"clip": {**item, **changes}}, hashes)
 
     def test_recover_staged(self):
         dest = self.root / "out.mp4"

@@ -107,7 +107,7 @@ No approval grants execution authority. Keep external originals separately.
 |verification|different reviewer, evidence, supported boolean true|
 |script_approval|human factual and script approval|
 |packaging|title, description, thumbnail. Title subprocess must pass|
-|media|assets, rights, cleared boolean true, optional plan and [per-file provenance](RENDERING.md#rights-records) required for eligibility|
+|media|assets, rights, cleared boolean true, optional plan and [per-file provenance](RIGHTS.md) required for eligibility|
 |render|filename for new MP4 with a plan, or existing H.264/AAC MP4 without one. FFprobe, decode and SHA-256 checks|
 |final_review|reviewer, notes, watched boolean true|
 |final_approval|human render approval|
@@ -138,9 +138,8 @@ Optional cron example for an explicitly enabled daily read-only check, never ins
 0 9 * * * cd /srv/data/personal/projects/youtube-agent-skill && /usr/bin/python3 -m production list
 ```
 
-Review cron output privacy first. Stop all writers before copying the complete workspace
-and source assets into encrypted backup storage. Restore into a new private directory,
-check SQLite integrity and compare retained hashes before resuming.
+Review cron output privacy first. Use the verified copy command in [RECOVERY.md](RECOVERY.md)
+for backups and restores, and keep backups on encrypted storage.
 
 ## Data flow and reporting
 
