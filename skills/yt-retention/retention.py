@@ -9,111 +9,201 @@ The file: Studio -> the video -> Analytics -> Engagement -> audience-retention c
 icon -> "Audience retention". Two columns: a position (seconds, m:ss, percent or a 0-1 ratio) and
 the share still watching.
 
-It reports three separate problems, because each has a different fix:
-  HOOK LEAK    what goes in the first 30 seconds (fix the opening lines)
-  CLIFFS       single steep drops at a specific moment (fix that moment)
-  SLIDE        the steady loss across the middle (cut, don't rewrite)
-
+Intervals show observed changes. Causes require separate evidence.
 With --transcript it prints what was being said at each drop, so you can act on it without
 scrubbing through the video.
 """
-import argparse, csv, json, os, sys
+
+import argparse
+import csv
+import io
+import json
+import os
+from pathlib import Path
+from runpy import run_path
+from types import SimpleNamespace
+
+core = SimpleNamespace(**run_path(str(Path(__file__).resolve().parents[1] / "yt-edit/ytcore.py")))
+cli, read_text, number = core.cli, core.read_text, core.number
+
 
 def unit_of(header):
-    """What the position column counts, read off the header when the export has one."""
-    h = header.casefold()
-    if "%" in h or "percent" in h or "ratio" in h: return "percent"
-    if any(w in h for w in ("second", "sec)", "(s)", "time")): return "seconds"
+    h = header.casefold().strip()
+    if h.endswith("ratio") and not h.endswith("duration"):
+        return "ratio"
+    if "%" in h or "percent" in h:
+        return "percent"
+    if "second" in h or "(s)" in h or h in ("s", "sec"):
+        return "seconds"
     return None
 
-def clock(c):
-    """'1:05' or '0:01:05' as seconds - some exports and hand-copied charts give the position that way."""
-    secs = 0.0
-    for part in c.split(":"): secs = secs * 60 + float(part)
-    return secs
 
-def load_csv(path):
-    """(position, percent still watching) rows, plus the position unit if the header names it.
-    Both columns are normalised to 0-100 when the file holds 0-1 ratios, as the Analytics API does."""
-    rows, unit = [], None
-    with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
-        for r in csv.reader(fh):
-            nums = []
-            for c in r:
-                c = c.strip().replace("%", "").replace(",", "")
-                try: nums.append(clock(c) if ":" in c else float(c))
-                except ValueError: nums.append(None)
-            if any(":" in c for c in r[:1]) and unit is None: unit = "seconds"
-            vals = [n for n in nums if n is not None]
-            if len(vals) >= 2: rows.append((vals[0], vals[1]))
-            elif not rows and r and unit is None: unit = unit_of(r[0])
-    if rows and max(x for x, _ in rows) <= 1.0 and max(y for _, y in rows) <= 1.5:
-        rows = [(x * 100, y * 100) for x, y in rows]
-        unit = "percent"
+def load_csv(path, axis=None, share=None):
+    rows = []
+    reader = csv.reader(io.StringIO(read_text(path)), strict=True)
+    for i, fields in enumerate(reader):
+        if not fields:
+            continue
+        if len(fields) != 2:
+            raise ValueError(f"expected two columns at row {i + 1}")
+        x, y = (field.strip() for field in fields)
+        if i == 0 and any(c.isalpha() for c in x) and any(c.isalpha() for c in y):
+            if (axis and unit_of(x) and unit_of(x) != axis) or (
+                share and unit_of(y) and unit_of(y) != share
+            ):
+                raise ValueError("unit flags conflict with header")
+            axis = axis or unit_of(x)
+            share = share or unit_of(y)
+            continue
+        if ":" in x:
+            if axis and axis != "seconds":
+                raise ValueError("clock requires seconds")
+            axis = "seconds"
+            x = str(core.clock(x))
+        if x.endswith("%"):
+            axis = axis or "percent"
+        if y.endswith("%"):
+            share = share or "percent"
+        if axis not in ("percent", "seconds", "ratio") or share not in ("percent", "ratio"):
+            raise ValueError("ambiguous units, supply --axis and --share")
+        if (x.endswith("%") and axis != "percent") or (y.endswith("%") and share != "percent"):
+            raise ValueError("conflicting percent sign")
+        pos = number(x.removesuffix("%"), "position") * (100 if axis == "ratio" else 1)
+        value = number(y.removesuffix("%"), "retention") * (100 if share == "ratio" else 1)
+        rows.append((pos, value))
+    unit = "percent" if axis == "ratio" else axis
+    validate(rows, unit)
     return rows, unit
 
-def analyse(rows, unit=None, dur=None):
-    xs = [r[0] for r in rows]; ys = [r[1] for r in rows]
-    pct_axis = unit == "percent" if unit else max(xs) <= 100.5
-    def at(x): return (x / 100.0 * dur) if (pct_axis and dur) else x
-    start = ys[0] or 100.0
-    # HOOK: the first 30 seconds, or the first 10% when the axis is a percentage and we have no duration
-    cutoff = 30.0 if not pct_axis else (30.0 / dur * 100 if dur else 10.0)
-    hook_end = min((y for x, y in rows if x <= cutoff), default=start)
-    hook_leak = start - hook_end
+
+def validate(rows, unit, dur=None):
+    if dur is not None:
+        number(dur, "duration", 0.001)
+    if len(rows) < 2 or unit not in ("seconds", "percent"):
+        raise ValueError("need two or more points with explicit axis")
+    previous = -1
+    for x, y in rows:
+        number(x, "position", 0, 100 if unit == "percent" else dur or 1e16)
+        number(y, "retention")
+        if x <= previous:
+            raise ValueError("positions must increase strictly")
+        previous = x
+
+
+RetentionPoint = tuple[float, float]
+
+
+def analyse(rows: list[RetentionPoint], unit=None, dur=None, threshold=0.8, opening=30):
+    validate(rows, unit, dur)
+    number(threshold, "cliff threshold")
+    number(opening, "opening seconds", 0.001)
+    percent = unit == "percent"
+
+    def seconds(position):
+        if not percent:
+            return position
+        return position / 100 * dur if dur else None
+
+    cutoff = (opening / dur * 100 if dur else 10) if percent else opening
+    start, end = rows[0][1], rows[-1][1]
+    early = [y for x, y in rows if x <= cutoff]
+    middle = [(x, y) for x, y in rows if x >= cutoff]
+    slide = None
+    if len(middle) > 1:
+        elapsed = middle[-1][0] - middle[0][0]
+        slide = round((middle[0][1] - middle[-1][1]) / elapsed, 3)
     drops = []
-    for i in range(1, len(rows)):
-        d = ys[i - 1] - ys[i]
-        span = xs[i] - xs[i - 1] or 1
-        drops.append((d / span, xs[i - 1], xs[i], d))
-    drops.sort(reverse=True)
-    cliffs = [{"from": round(a1, 2), "to": round(b1, 2), "lost": round(d, 2),
-               "at_seconds": round(at(a1), 1) if (not pct_axis or dur) else None}
-              for _, a1, b1, d in drops[:5] if d > 0.8]
-    mid = [rate for rate, x0, _, _ in drops if x0 > cutoff]
-    slide = sum(mid) / len(mid) if mid else 0
-    per = "second" if not pct_axis else ("1% of the video" if not dur else f"1% of the video ({dur / 100:.1f}s)")
-    return {"points": len(rows), "axis": "percent" if pct_axis else "seconds", "start": start,
-            "hook_leak": round(hook_leak, 2), "end": ys[-1], "cliffs": cliffs,
-            "slide_per_unit": round(slide, 3), "slide_unit": per}
+    for (left, before), (right, after) in zip(rows, rows[1:]):
+        loss = before - after
+        if loss > threshold:
+            drops.append(
+                {
+                    "from": left,
+                    "to": right,
+                    "lost": round(loss, 4),
+                    "relative_loss_pct": round(loss / before * 100, 4),
+                    "at_seconds": seconds(left),
+                    "until_seconds": seconds(right),
+                    "rate": loss / (right - left),
+                }
+            )
+    drops.sort(key=lambda item: -item["rate"])
+    result = {
+        "points": len(rows),
+        "axis": unit,
+        "start": start,
+        "end": end,
+        "change_pp": end - start,
+        "relative_change_pct": (end - start) / start * 100 if start else None,
+        "opening_until": min(cutoff, rows[-1][0]),
+        "hook_leak": round(start - min(early), 2) if len(early) >= 2 else None,
+        "cliffs": drops[:5],
+        "slide_per_unit": slide,
+        "slide_unit": "1% of the video" if percent else "second",
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("csv")
-    p.add_argument("--transcript", help="srt, vtt or whisper json, to print what was said at each cliff")
-    p.add_argument("--duration", type=float, help="video length in seconds, when the export is in percent")
+    p.add_argument(
+        "--transcript", help="srt, vtt or whisper json, to print what was said at each cliff"
+    )
+    p.add_argument(
+        "--duration", type=float, help="video length in seconds, when the export is in percent"
+    )
     p.add_argument("--json", action="store_true")
+    p.add_argument("--axis", choices=("seconds", "percent", "ratio"))
+    p.add_argument("--share", choices=("percent", "ratio"))
+    p.add_argument("--threshold", type=float, default=0.8, help="minimum loss in percentage points")
+    p.add_argument(
+        "--opening", type=float, default=30, help="opening seconds with known time scale"
+    )
     a = p.parse_args()
-    if not os.path.exists(a.csv): p.error(f"no such file: {a.csv}")
-    rows, unit = load_csv(a.csv)
-    if len(rows) < 8: print("could not read at least 8 data points from that csv"); sys.exit(1)
-    out = analyse(rows, unit, a.duration)
+    if not os.path.exists(a.csv):
+        p.error(f"no such file: {a.csv}")
+    rows, unit = load_csv(a.csv, a.axis, a.share)
+    out = analyse(rows, unit, a.duration, a.threshold, a.opening)
     cliffs, said = out["cliffs"], {}
-    if a.transcript and os.path.exists(a.transcript):
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "yt-edit"))
-        from deadair import load as load_cues
+    if a.transcript:
+        if unit == "percent" and not a.duration:
+            p.error("transcript requires duration for percent positions")
+        load_cues = core.sibling("yt-edit/deadair.py").load
         cues = load_cues(a.transcript)
+        if a.duration and cues[-1][1] > a.duration:
+            p.error("captions exceed duration")
         for c in cliffs:
-            if c["at_seconds"] is None: continue
+            if c["at_seconds"] is None:
+                continue
             t = c["at_seconds"]
-            near = [q[2] for q in cues if q[0] <= t + 4 and q[1] >= t - 4]
+            near = [q[2] for q in cues if q[0] < c["until_seconds"] and q[1] > t]
             said[str(c["from"])] = " ".join(near)[:140]
     out["said"] = said
-    if a.json: print(json.dumps(out, indent=1, ensure_ascii=False)); return
-    ys = [r[1] for r in rows]; hook_leak = out["hook_leak"]
+    if a.json:
+        print(json.dumps(out, indent=1, ensure_ascii=False))
+        return
+    ys = [r[1] for r in rows]
+    hook_leak = out["hook_leak"]
     print(f"\n  {a.csv}   {len(rows)} points   {ys[0]:.1f}% -> {ys[-1]:.1f}%\n")
-    verdict = "healthy" if hook_leak < 25 else "leaking" if hook_leak < 40 else "severe"
-    print(f"  HOOK LEAK   {hook_leak:.1f}% lost in the opening   [{verdict}]")
-    print(f"              under 25 is healthy. Fix the first line before anything else.\n")
-    print("  CLIFFS      the moments people actually left")
-    for c in cliffs:
-        where = f"{c['at_seconds']:.0f}s" if c["at_seconds"] is not None else f"{c['from']}%"
-        print(f"    -{c['lost']:5.1f}%  at {where:>8}" + (f"   \"{said.get(str(c['from']),'')}\"" if said else ""))
-    if not cliffs: print("    none steeper than 0.8% - the loss is all slide, not moments")
-    if out["axis"] == "percent" and not a.duration and a.transcript:
-        print("    (pass --duration to turn these into seconds and match them to the transcript)")
-    print(f"\n  SLIDE       {out['slide_per_unit']:.3f}% lost per {out['slide_unit']} across the middle")
-    print( "              a flat slide is pacing, not content. Cut the middle, do not rewrite it.\n")
+    print("Opening decline (percentage points)", hook_leak)
+    for cliff in cliffs:
+        print(
+            cliff["from"],
+            "to",
+            cliff["to"],
+            unit,
+            "lost",
+            cliff["lost"],
+            "points",
+            said.get(str(cliff["from"]), ""),
+        )
+    print("Later loss in points per", out["slide_unit"], out["slide_per_unit"])
+    print("None means insufficient samples. Test hypotheses against comparable uploads.")
+
 
 if __name__ == "__main__":
-    main()
+    cli(main)

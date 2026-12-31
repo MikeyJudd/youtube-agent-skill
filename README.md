@@ -1,24 +1,58 @@
-# youtube-agent-skill
+# YouTube Agent Skill for Pantheon
 
-**Twelve Claude skills for the parts of YouTube that decide whether anyone watches** - the research,
-the script, the opening, the title and thumbnail, the edit, retention, Shorts, chapters and search.
-Free, MIT, no account, no API key, nothing to connect.
+Twelve original editorial skills, ten local workflow guides and an optional SQLite ledger.
+The nine standalone tools run without an account or provider. Install all sibling folders together.
+This fork retains the MIT license and upstream authorship. Review changes before adopting a revision.
 
-[![test](https://github.com/utillayer/youtube-agent-skill/actions/workflows/test.yml/badge.svg)](https://github.com/utillayer/youtube-agent-skill/actions/workflows/test.yml)
-![python](https://img.shields.io/badge/python-3.8%2B-3776ab)
-![dependencies](https://img.shields.io/badge/dependencies-none-success)
-![license](https://img.shields.io/badge/license-MIT-blue)
+## Local video rendering
 
-Most AI help for YouTube is a prompt with opinions. This pack comes with nine small Python tools that
-measure instead: they score an opening line before you record it, check a title against its
-thumbnail, find the second your viewers left, turn a raw transcript into a cut list, and check a
-script is ready to be spoken. Claude writes; the tools keep it honest.
+See the [eight-minute benchmark](docs/BENCHMARK.md), [worker limits and recovery](docs/RENDERING.md#worker-configuration)
+and [local narration evaluation](docs/NARRATION.md). Publication eligibility now requires
+per-asset provenance in addition to manual review.
 
-```text
-> /yt-script a video about why small channels stall at thirty seconds
+
+[Rendering guide and development setup](docs/RENDERING.md) covers real FFmpeg assembly,
+offline sample generation, FFprobe validation, approvals and recovery. The two original
+test animations use procedural assets, local synthetic speech and selectable subtitles.
+
+## Offline quick start
+
+From the reviewed checkout on Ubuntu with Python 3.12, run
+
+```bash
+python3 -W error::ResourceWarning -m unittest discover -s tests
+python3 skills/yt-package/title.py --title "Why 3 tests failed" --json
+python3 skills/yt-retention/retention.py tests/fixtures/retention_pct.csv --duration 600 --json
+python3 tests/test_workflow.py Workflow.test_offline_demo
 ```
 
----
+With FFmpeg and FFprobe available the demo prints synthetic event history through analytics_review and removes its temporary
+workspace. For a persistent project use
+
+```bash
+umask 077
+python3 -m production init --file templates/channel.json
+python3 -m production add --topic "How I measure standby power"
+python3 -m production create 1
+python3 -m production run 1
+```
+
+A fresh project reports `idea`, `pending`, required `topic`, action `approve`, revision 1.
+See [operations and installation](docs/OPERATIONS.md), [verification log](docs/IMPLEMENTATION_STATUS.md)
+and [roadmap](docs/ROADMAP.md). No production upload, account access or media generation.
+
+|Additional skill|Current scope|
+|---|---|
+|yt-discover|Rank supplied metadata with swipe|
+|yt-produce|Guide the manual CLI workflow|
+|yt-status|Review ledger events and blockers|
+|yt-narrate|Prepare narration text and pronunciation|
+|yt-visuals|Draft shot and licensing requirements|
+|yt-thumbnail|Brief and title lint|
+|yt-render|Plan and assemble approved media locally|
+|yt-publish|Review manual handoff|
+|yt-monitor|Review retention CSV and supplied view snapshots|
+|yt-optimize|Draft an experiment from history|
 
 ## What it looks like
 
@@ -46,8 +80,7 @@ A typical channel opening, and one written from the pack's [21 hook formulas](sk
     formula      The Question  (2 patterns matched)
 ```
 
-The verdict is 60% the average and 40% the weakest score. One dead property is where people leave,
-and an average would hide it.
+The verdict is 60% the average and 40% the weakest score. These English heuristics have no demonstrated predictive accuracy.
 
 ### A title and its thumbnail, checked together
 
@@ -99,23 +132,10 @@ that end, the opening's score, names spelled one way, a turn at the middle.
 </details>
 
 <details>
-<summary><b>The moment viewers left, to the second</b></summary>
+<summary><b>Sampled retention intervals</b></summary>
 
-```text
-  retention.csv   101 points   100.0% -> 28.0%
-
-  HOOK LEAK   31.5% lost in the opening   [leaking]
-              under 25 is healthy. Fix the first line before anything else.
-
-  CLIFFS      the moments people actually left
-    - 12.3%  at     234s
-    -  6.3%  at      12s   "Today I want to show you exactly why that happens. um And what you can change..."
-    ...
-  SLIDE       0.428% lost per 1% of the video (6.0s) across the middle
-              a flat slide is pacing, not content. Cut the middle, do not rewrite it.
-```
-
-Give it the transcript and each drop comes with what was being said.
+With the bundled percent fixture and a 600 second duration, the leading drop begins at
+39 percent (234 seconds). The exact exit time and cause are unknown.
 
 </details>
 
@@ -183,56 +203,9 @@ Claude rewrites them in your voice.
 
 ---
 
-## Quick start
-
-**1. Install** in Claude Code:
-
-```text
-/plugin marketplace add utillayer/youtube-agent-skill
-/plugin install youtube-agent-skill@utillayer
-```
-
-**2. Tell it how you sound.** Copy [`templates/voice.md`](templates/voice.md) to
-`~/.claude/youtube/voice.md` and fill it in, or send Claude three of your videos and say *"write my
-voice.md from these"*. Every skill reads it before writing.
-
-**3. Ask.**
-
-```text
-> /yt-script a beginner's guide to home espresso, 8 minutes
-> /yt-research what does the original text say about the golden deer?
-> /yt-edit ~/Downloads/raw-take.srt
-> /yt-retention ~/Downloads/retention.csv, the video is 9:42
-```
-
-<details>
-<summary><b>Other ways to install: by hand, claude.ai, Codex</b></summary>
-
-**By hand in Claude Code.** Copy all the folders, not just one - several skills use their
-neighbours' tools.
-
-```bash
-git clone https://github.com/utillayer/youtube-agent-skill.git
-cp -r youtube-agent-skill/skills/yt-* ~/.claude/skills/        # or your project's .claude/skills/
-```
-
-If the `/yt-` commands don't appear, start a new session.
-
-**claude.ai (web and desktop).** Turn on code execution (Settings > Capabilities), zip each skill
-folder (the zip holds the folder, not loose files) and upload it under Customize > Skills. Upload
-the neighbours too: `yt-shorts` needs `yt-edit` and `yt-script` beside it. Pasting one `SKILL.md`
-into a chat also works, without the tools.
-
-**Codex and other agents.** The skills are plain `SKILL.md` folders. Copy the `yt-*` folders into
-`~/.agents/skills/` (or `.agents/skills/` in a project).
-
-</details>
-
----
-
 ## The nine tools
 
-Plain Python 3.8+, standard library only. They work without Claude too.
+Plain Python 3.9+, standard library only. They work without Claude too.
 
 ```bash
 python3 skills/yt-script/hookscore.py --hook "one line"         # score an opening
@@ -241,17 +214,14 @@ python3 skills/yt-package/title.py --title "..." --thumb "..."  # title + thumbn
 python3 skills/yt-research/sourcekit.py find source.txt "..."   # where a source says it, with line numbers
 python3 skills/yt-edit/deadair.py transcript.srt                # cut list
 python3 skills/yt-chapters/chapters.py transcript.srt           # chapters that YouTube accepts
-python3 skills/yt-retention/retention.py retention.csv          # where they left, and why
+python3 skills/yt-retention/retention.py retention.csv          # sampled changes
 python3 skills/yt-shorts/shorts.py transcript.srt               # moments that stand alone as Shorts
 python3 skills/yt-viral/swipe.py channel.json --min 2.0         # outliers against each channel's own median
 ```
 
 Transcripts can be `.srt`, `.vtt` (YouTube auto-captions included) or whisper `.json`, in any
-language. No transcript? `yt-dlp --skip-download --write-auto-subs --sub-format vtt -o transcript <url>`
-fetches YouTube's own. `swipe.py` reads `yt-dlp --flat-playlist -J` output directly. Every tool
-takes `--json`.
-
----
+language with valid ordered, non-overlapping cues. Use authorized local exports.
+All tools support --json. See the runbook for breaking validation changes.
 
 ## What it won't do
 
@@ -283,8 +253,8 @@ Other languages get the timing-based checks, and the tools say so instead of gue
 
 ## Contributing
 
-Bugs and ideas go in [issues](https://github.com/utillayer/youtube-agent-skill/issues). Run the tests
-before a pull request; they take under a second:
+Bugs and ideas go in [issues](https://github.com/MikeyJudd/youtube-agent-skill/issues). Run the tests
+before a pull request; use the repository root.
 
 ```bash
 python3 -m unittest discover -s tests -v

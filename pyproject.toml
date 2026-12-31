@@ -1,0 +1,23 @@
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+
+[tool.mypy]
+python_version = "3.10"
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[tool.coverage.run]
+source = ["skills","production"]
+patch = ["subprocess"]
+branch = true
+
+[tool.ruff.lint]
+select = ["E4","E7","E9","F","I","B","S602","S604","S605","S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_tools.py" = ["E402"]
+
+[tool.coverage.report]
+fail_under = 80
+precision = 2

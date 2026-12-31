@@ -15,100 +15,219 @@ line of each, so you can reject one without reading the whole transcript. What i
 whether the moment is any good. That is still your call - and the first line almost always needs
 rewriting, because the long video's opening assumes context a Shorts viewer does not have.
 """
-import argparse, json, os, re, sys
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from runpy import run_path
+from types import SimpleNamespace
+from typing import TypedDict
+
+core = SimpleNamespace(**run_path(str(Path(__file__).resolve().parents[1] / "yt-edit/ytcore.py")))
+cli, read_text, number = core.cli, core.read_text, core.number
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "yt-edit"))
-sys.path.insert(0, os.path.join(HERE, "..", "yt-script"))
-from deadair import load, FILLER_ONLY  # noqa: E402
-from hookscore import score as hookscore  # noqa: E402
+editor = core.sibling("yt-edit/deadair.py")
+load, FILLER_ONLY = editor.load, editor.FILLER_ONLY
+hookscore = core.sibling("yt-script/hookscore.py").score
 
 # Openers that lean on what came before. A Short that starts on one of these needs the previous minute.
-DANGLING = {"and", "but", "so", "because", "which", "that", "this", "these", "those", "it", "they",
-            "he", "she", "also", "then", "plus", "or", "anyway", "now", "as", "like", "same"}
+DANGLING = {
+    "and",
+    "but",
+    "so",
+    "because",
+    "which",
+    "that",
+    "this",
+    "these",
+    "those",
+    "it",
+    "they",
+    "he",
+    "she",
+    "also",
+    "then",
+    "plus",
+    "or",
+    "anyway",
+    "now",
+    "as",
+    "like",
+    "same",
+}
 END = re.compile(r"[.!?…。？！]['\"”’)]*\s*$")
 
+
 def mmss(t):
-    t = int(t); return f"{t // 60}:{t % 60:02d}"
+    t = int(t)
+    return f"{t // 60}:{t % 60:02d}"
+
 
 def first_word(t):
     w = re.findall(r"[^\W\d_]+", t.lower())
     return w[0] if w else ""
 
-def candidates(cues, lo=20.0, hi=55.0):
-    out = []
+
+class Clip(TypedDict):
+    start: float
+    end: float
+    seconds: float
+    score: int
+    hook: int
+    formula: str
+    first_line: str
+    last_line: str
+    flags: list[str]
+
+
+def candidates(cues: list[tuple[float, float, str]], lo=20.0, hi=55.0) -> list[Clip]:
+    if not 0 < lo <= hi <= 180:
+        raise ValueError("invalid bounds")
+    out: list[Clip] = []
     for i, (s, _, t) in enumerate(cues):
-        if FILLER_ONLY.match(t): continue
+        if FILLER_ONLY.match(t):
+            continue
         gap_before = s - cues[i - 1][1] if i else 99
         fresh = i == 0 or gap_before >= 0.3 or bool(END.search(cues[i - 1][2]))
         opener = first_word(t)
         best = None
         for j in range(i, len(cues)):
+            if j - i > 1000:
+                raise ValueError("caption density too high")
             span = cues[j][1] - s
-            if span > hi: break
-            if span < lo: continue
+            if span > hi:
+                break
+            if span < lo:
+                continue
             gap_after = cues[j + 1][0] - cues[j][1] if j + 1 < len(cues) else 99
             close = (1.0 if END.search(cues[j][2]) else 0) + (0.5 if gap_after >= 0.4 else 0)
-            if close and (best is None or close >= best[0]): best = (close, j)
-        if best is None: continue
+            if close and (best is None or close >= best[0]):
+                best = (close, j)
+        if best is None:
+            continue
         close, j = best
-        text = " ".join(c[2] for c in cues[i:j + 1])
+        text = " ".join(c[2] for c in cues[i : min(j + 1, i + 240)])
         line = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0][:240]
         _, verdict, formula, _ = hookscore(line)
         open_score = (0.5 if fresh else 0) + (0.5 if opener not in DANGLING else 0)
-        total = round(100 * (0.45 * verdict / 100 + 0.30 * open_score + 0.25 * min(close, 1.0)))
+        total = round(
+            100
+            * (
+                core.CLIP_HOOK * verdict / 100
+                + core.CLIP_OPEN * open_score
+                + core.CLIP_CLOSE * min(close, 1.0)
+            )
+        )
         flags = []
-        if opener in DANGLING: flags.append(f'opens on "{opener}" - needs a new first line')
-        if not fresh: flags.append("no pause before it - may start mid-thought")
-        if not END.search(cues[j][2]): flags.append("ends on a pause, not a finished sentence")
-        if cues[j][1] - s > 60: flags.append("over 60s - any Content ID claim (music) blocks it everywhere")
-        out.append({"start": s, "end": cues[j][1], "seconds": round(cues[j][1] - s, 1), "score": total,
-                    "hook": verdict, "formula": formula, "first_line": line,
-                    "last_line": cues[j][2][-160:], "flags": flags})
+        if opener in DANGLING:
+            flags.append(f'opens on "{opener}" - needs a new first line')
+        if not fresh:
+            flags.append("no pause before it - may start mid-thought")
+        if not END.search(cues[j][2]):
+            flags.append("ends on a pause, not a finished sentence")
+        if cues[j][1] - s > 60:
+            flags.append("over 60s - any Content ID claim (music) blocks it everywhere")
+        out.append(
+            {
+                "start": s,
+                "end": cues[j][1],
+                "seconds": round(cues[j][1] - s, 1),
+                "score": total,
+                "hook": verdict,
+                "formula": formula,
+                "first_line": line,
+                "last_line": cues[j][2][-160:],
+                "flags": flags,
+            }
+        )
     return out
+
 
 def unpunctuated(cues):
     """True when almost no cue ends a sentence - auto-captions, where cue breaks fall mid-thought."""
     ends = sum(1 for c in cues if END.search(c[2]))
     return ends < max(2, len(cues) * 0.05)
 
+
 def pick(cands, top=5):
     """Best first, never two that overlap - two Shorts out of the same 40 seconds is one Short."""
-    kept = []
+    if top < 0:
+        raise ValueError("negative top")
+    if top == 0:
+        return []
+    kept: list[dict] = []
     for c in sorted(cands, key=lambda c: (-c["score"], c["start"])):
-        if all(c["end"] <= k["start"] or c["start"] >= k["end"] for k in kept): kept.append(c)
-        if len(kept) >= top: break
+        if all(c["end"] <= k["start"] or c["start"] >= k["end"] for k in kept):
+            kept.append(c)
+        if len(kept) >= top:
+            break
     return sorted(kept, key=lambda c: c["start"])
 
+
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("transcript")
     p.add_argument("--top", type=int, default=5)
     p.add_argument("--min", type=float, default=20.0, help="shortest span, seconds")
-    p.add_argument("--max", type=float, default=55.0, help="longest span, seconds (Shorts allow up to 180)")
+    p.add_argument(
+        "--max", type=float, default=55.0, help="longest span, seconds (Shorts allow up to 180)"
+    )
     p.add_argument("--json", action="store_true")
     a = p.parse_args()
-    if not os.path.exists(a.transcript): p.error(f"no such file: {a.transcript}")
-    if a.max > 180: p.error("--max over 180s is no longer a Short")
+    if not os.path.exists(a.transcript):
+        p.error(f"no such file: {a.transcript}")
+    if a.top < 0 or not 0 < a.min <= a.max <= 180:
+        p.error("require top >= 0 and 0 < min <= max <= 180")
     cues = load(a.transcript)
-    if not cues: print("no cues found - is this an srt, vtt or whisper json?"); sys.exit(1)
+    if not cues:
+        print("no cues found - is this an srt, vtt or whisper json?")
+        sys.exit(1)
     kept = pick(candidates(cues, a.min, a.max), a.top)
     punctuated = not unpunctuated(cues)
-    if a.json: print(json.dumps({"punctuated": punctuated, "spans": kept}, indent=1, ensure_ascii=False)); return
+    if a.json:
+        print(
+            json.dumps(
+                {
+                    "warning": "Review approximate caption boundaries against footage",
+                    "punctuated": punctuated,
+                    "spans": kept,
+                },
+                indent=1,
+                ensure_ascii=False,
+            )
+        )
+        return
     print(f"\n  {a.transcript}   {len(cues)} cues, spans of {a.min:.0f}-{a.max:.0f}s\n")
     if not punctuated:
-        print("  This transcript has no punctuation (YouTube auto-captions do not), so every sentence end")
-        print("  below is a guess from pauses. A whisper transcript punctuates and gives much cleaner cuts.\n")
+        print(
+            "  This transcript has no punctuation (YouTube auto-captions do not), so every sentence end"
+        )
+        print(
+            "  below is a guess from pauses. A whisper transcript punctuates and gives much cleaner cuts.\n"
+        )
     for n, c in enumerate(kept, 1):
-        print(f"  {n}. {mmss(c['start'])} -> {mmss(c['end'])}   {c['seconds']:.0f}s   score {c['score']}   "
-              f"hook {c['hook']} ({c['formula']})")
-        print(f"       first  \"{c['first_line'][:110]}\"")
-        print(f"       last   \"{c['last_line'][-110:]}\"")
-        for f in c["flags"]: print(f"       !  {f}")
+        print(
+            f"  {n}. {mmss(c['start'])} -> {mmss(c['end'])}   {c['seconds']:.0f}s   score {c['score']}   "
+            f"hook {c['hook']} ({c['formula']})"
+        )
+        print(f'       first  "{c["first_line"][:110]}"')
+        print(f'       last   "{c["last_line"][-110:]}"')
+        for f in c["flags"]:
+            print(f"       !  {f}")
         print()
     if not kept:
         print("  no span opens cleanly and closes on a sentence inside that window -")
-        print("  try --min 15 or --max 90, or check the transcript has punctuation or real pauses\n")
+        print(
+            "  try --min 15 or --max 90, or check the transcript has punctuation or real pauses\n"
+        )
+
 
 if __name__ == "__main__":
-    main()
+    cli(main)

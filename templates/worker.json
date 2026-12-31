@@ -1,0 +1,10 @@
+{
+  "memory_mb": 4096,
+  "cpus": 2,
+  "threads": 2,
+  "cpu_seconds": 5400,
+  "timeout": 3600,
+  "temp_mb": 4096,
+  "reserve_mb": 4096,
+  "concurrency": 1
+}
