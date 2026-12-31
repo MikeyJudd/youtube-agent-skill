@@ -12,6 +12,7 @@ import time
 import unittest
 import wave
 from pathlib import Path
+from unittest import mock
 
 from production import _limits, validate
 from production.render import binary, render
@@ -121,7 +122,8 @@ class RenderedOutput(unittest.TestCase):
         self.assertEqual(report["failures"], [])
         self.assertLess(report["sync"]["max_abs_lag_ms"], 5)
         self.assertEqual(report["subtitles"]["cues"], 4)
-        self.assertGreater(report["quality"]["vmaf_mean"], 80)
+        if validate.has_vmaf():
+            self.assertGreater(report["quality"]["vmaf_mean"], 80)
         self.assertGreater(report["quality"]["psnr_y_min"], 25)
 
     def test_shifted_audio_and_wrong_subtitles_are_reported(self):
@@ -165,6 +167,21 @@ class RenderedOutput(unittest.TestCase):
         encode = ["-c:v", "libx264", "-threads", "1", "-crf", "12", "-vf"]
         self.assertEqual(self.altered("grey.mp4", *encode, "hue=s=0"), ["picture"])
         self.assertEqual(self.altered("hue.mp4", *encode, "hue=h=180"), ["picture"])
+
+    def test_soft_picture_is_reported_with_and_without_vmaf(self):
+        # Ubuntu builds FFmpeg without libvmaf.
+        encode = ["-c:v", "libx264", "-threads", "1", "-crf", "12", "-vf", "gblur=2"]
+        for available in {False, validate.has_vmaf()}:
+            with mock.patch.object(validate, "has_vmaf", return_value=available):
+                self.assertEqual(self.altered(f"soft-{available}.mp4", *encode), ["picture"])
+
+    def test_missing_vmaf_is_stated_and_not_scored(self):
+        with mock.patch.object(validate, "has_vmaf", return_value=False):
+            report = validate.assess(self.root, self.plan, "out.mp4", "synthetic")
+        self.assertEqual(report["failures"], [])
+        self.assertIsNone(report["quality"]["vmaf_mean"])
+        self.assertIsNone(report["quality"]["vmaf_min"])
+        self.assertIn("not measured", report["quality"]["vmaf_sampling"])
 
     def test_command_line_reports_failure_with_exit_code(self):
         (self.root / "plan.json").write_text(json.dumps(self.plan), encoding="utf8")

@@ -2,7 +2,7 @@
 
 Snapshot on 2026-12-30 for Pantheon, a personal Ubuntu 24.04 LTS headless machine with 32 GB shared RAM and a separate data SSD. Work as `jarvis`.
 
-**The work is committed on `feature/production-platform` but not pushed.** Until it is pushed this checkout is the only copy. Ignored local data such as `.render-demo/` and `.venv/` is not in Git.
+**The work is committed on `feature/production-platform`.** Ignored local data such as `.render-demo/` and `.venv/` is not in Git.
 
 ## Current state
 
@@ -12,7 +12,7 @@ Claude Code took over from Codex on 2026-12-30, rechecked the reported results a
 |---|---|---|
 |1 Production media|Measurement tools and a high-motion synthetic stress run done|Camera footage, maintained FFmpeg, GPU access|
 |2 Recovery|Done, see [RECOVERY.md](RECOVERY.md)|A real reboot test, if wanted|
-|3 Narration|Research, scripts, measurement and baseline done, see [NARRATION.md](NARRATION.md)|Approval to install and download|
+|3 Narration|Both engines tried and connected through production/speak.py, see [NARRATION.md](NARRATION.md)|Default voice is Kokoro am_michael. Try it on a full real script|
 |4 Rights|Done, see [RIGHTS.md](RIGHTS.md)|Nothing|
 |5 Analytics|Done for table and retention exports, see [ANALYTICS.md](ANALYTICS.md)|One real export to confirm column names|
 
@@ -23,6 +23,7 @@ Claude Code took over from Codex on 2026-12-30, rechecked the reported results a
 |production/rights.py|Version 2 records, publishing review, audit report|
 |production/analytics.py|Studio export history, reports, metric export|
 |production/narration.py|Measurements for any narration WAV|
+|production/speak.py, _speak.py|Script to narration, captions and draft rights record|
 |production/_limits.py|Workers now use separate physical cores first|
 |production/render.py|`timeline()` split out so validation can rebuild the plan. Output is unchanged.|
 |production/__main__.py|Refused publishing approvals are saved as `rights_blocked` events|
@@ -37,13 +38,13 @@ Decisions to know about:
 
 ### Run the checks
 
-Use the environment commands under "Continuing development" below. The last run passed 174 tests with 86.59% coverage. To finish in about 20 seconds, start one `unittest discover -p` process per test file, each with its own `COVERAGE_FILE`, then run `coverage combine`.
+Use the environment commands under "Continuing development" below. The latest results are in [the log](IMPLEMENTATION_STATUS.md). To finish in about 20 seconds, start one `unittest discover -p` process per test file, each with its own `COVERAGE_FILE`, then run `coverage combine`.
 
 ### Next steps
 
-1. Get the approvals listed in [the roadmap](ROADMAP.md).
-2. Render camera footage and run `production.validate output --media-kind camera`.
-3. Run the narration trial in NARRATION.md and build an adapter for the winner.
+1. Narrate a full approved script, listen to all of it and review its rights record.
+2. Owner supplies camera footage. System FFmpeg is installed and tested, see [RENDERING.md](RENDERING.md).
+3. Render the footage and run `production.validate output --media-kind camera`.
 
 ---
 
@@ -167,7 +168,7 @@ The [benchmark report](BENCHMARK.md) contains reproduction steps and the digest.
 - Both logs under `.render-demo/eight/.jobs/` ended in finish. No unfinished encode was identified there. All seven saved demo ledgers show project 1, revision 1, stage render, status pending, next final_review. These are independent simulations. Never approve, publish or fabricate a receipt for them.
 - **Legacy receipt** — the saved eight-minute ready.json key hashes the plan alone. Current code hashes the plan and input checksums together. The completed ledger is intact. Preserve it as evidence. Do not replay its render step, rewrite the key or assume it is a current-version restart fixture. Generate fresh fixtures for new fault tests.
 - `.render-demo/` is about 55 MiB. standard/ and vertical/ contain the 9.5-second samples. short/, landscape/, standard-run2/ and vertical-run2/ are earlier or additional runs. clock/ and clock2/ are empty failed attempts. study/ contains inputs and a failed pre-fix benchmark log. The successful long run is eight/. Preview files, standalone assets, validation.json and time.txt are local evidence. No work-* directories were found under the demo root at handoff. Persistent lock files alone do not prove activity.
-- `.venv/` is about 369 MiB. Preserve it, .coverage, tool caches and ignored artifacts. The old FFmpeg 6.0 test wheel is for trusted synthetic fixtures only. No maintained production binary has been validated.
+- `.venv/` is about 369 MiB. Preserve it, .coverage, tool caches and ignored artifacts. The old FFmpeg 6.0 test wheel is for trusted synthetic fixtures only. Ubuntu FFmpeg 6.1.1 has since been installed and tested.
 - Hard kills can leave orphan staging directories. Recovery restarts partial encodes. Tests exercised process death, cancellation, limited storage and SQLite rollback after linking. A real server reboot, power loss and full physical filesystem were not tested.
 - Child affinity, virtual address space, CPU seconds and single-file size are enforced. Disk reserve, aggregate temporary usage and wall deadlines rely on monitoring. Limits are per process or workspace. This is no substitute for hostile-media isolation. See templates/worker.json and [worker limits](RENDERING.md#worker-configuration).
 - Editorial heuristics are English-oriented. Title, Shorts and chapter assumptions still need an approved official review. Unknown IDs stay separate. Conflicting snapshot handling, claim-level evidence, schema migration, authenticated reviewer identity and component-level rights on imports remain open.

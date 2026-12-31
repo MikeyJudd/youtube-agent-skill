@@ -8,7 +8,15 @@ for a generic test voice, and a wheel containing native FFmpeg and FFprobe. Use 
 older FFmpeg 6.0 static build only with the trusted synthetic fixtures. For production,
 use reviewed, maintained native Linux binaries on PATH with libx264, AAC, mov_text,
 image2, WAV and xfade support. The usual Ubuntu package command is
-`sudo apt install ffmpeg`. It was not run. No changes to system Python are needed.
+`sudo apt install ffmpeg`. Version 6.1.1-3ubuntu5 is installed on Pantheon and passes the
+test suite. No changes to system Python are needed.
+
+Ubuntu's build has no libvmaf. `production.validate output` then reports VMAF as not measured and
+requires a mean luma PSNR of 37 dB instead. In 18 synthetic encodes that floor rejected everything
+VMAF 80 rejected, plus two borderline passes. Noisy camera footage may be flagged more often.
+
+`.venv/bin/ffmpeg` is a Python wrapper that the renderer rejects. For real projects do not
+activate the environment. Run `.venv/bin/python -m production...` so `/usr/bin/ffmpeg` is used.
 
 From the checkout, only for a new development environment
 

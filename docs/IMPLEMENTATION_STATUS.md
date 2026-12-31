@@ -185,3 +185,17 @@ Same checkout, branch and HEAD e0ac1e7. No installs, commits, pushes, network me
 |compileall, git diff --check|Passed|
 
 Only Python 3.12 was run. The code was checked against 3.9 syntax. Remote CI has not run.
+
+## Next phase, 2026-12-30
+
+- [x] Committed all earlier work to feature/production-platform in two commits.
+- [x] The owner installed Ubuntu FFmpeg 6.1.1. Fixed output validation, which failed because that
+  build has no libvmaf. A 49 second synthetic render with the default voice passed.
+- [ ] Real footage. No authorized camera footage exists on this machine.
+- [x] Installed Kokoro and Piper in .narration/ with verified checksums. Ran four voices on three
+  scripts. Added production/speak.py, its engine process and four voice files. See NARRATION.md.
+- [x] Voice choice. The owner chose Kokoro am_michael by listening. It is now the default.
+
+Checks: 190 tests passed with system FFmpeg, 85.97% coverage, Ruff, mypy and compileall passed. The engine process runs
+in its own environment, so coverage counts it as untested although one test runs it with both
+engines when they are installed.

@@ -31,6 +31,7 @@ RATE = 8000
 SPEECH = 300  # Absolute 16-bit sample level treated as audible.
 SYNC_LIMIT_MS = 40
 VMAF_FLOOR = 80
+PSNR_MEAN_FLOOR = 37  # Stands in for VMAF where FFmpeg lacks it. Slightly stricter.
 PSNR_FLOOR = 25  # A single misplaced high-motion frame falls below this.
 CHROMA_FLOOR = 30  # Mean. Wrong or missing colour is invisible to VMAF and luma PSNR.
 KINDS = ("camera", "synthetic")
@@ -49,6 +50,12 @@ def evidence(kind: str) -> dict:
         "realistic_production_evidence": kind == "camera",
         "note": "Kind is declared by the operator and is not detected.",
     }
+
+
+def has_vmaf() -> bool:
+    """Ubuntu's FFmpeg is built without libvmaf."""
+    listing = worker.run([binary("ffmpeg"), "-hide_banner", "-filters"], 20)
+    return re.search(r"^ \S+ libvmaf ", listing, re.MULTILINE) is not None
 
 
 def capabilities() -> dict:
@@ -70,6 +77,7 @@ def capabilities() -> dict:
         "path": tool,
         "version": worker.run([tool, "-version"], 20).splitlines()[0],
         "encoders": [name for name in wanted if name in names],
+        "vmaf": has_vmaf(),
         "hardware": hardware,
         "note": "usable means compiled and permitted, a trial encode is still required",
     }
@@ -233,6 +241,7 @@ def picture(root: Path, plan: dict, movie: Path) -> dict:
     """Rebuild the uncompressed planned timeline and compare every frame with the output."""
     inputs, filters, label, (_, _, fps, total) = timeline(root, plan)
     count = len(plan["clips"])
+    scored = has_vmaf()
     with tempfile.TemporaryDirectory(prefix="quality-") as directory:
         folder = Path(directory)
         graph = [
@@ -240,7 +249,9 @@ def picture(root: Path, plan: dict, movie: Path) -> dict:
             f"{label}format=yuv420p,split[r0][r1]",
             f"[{count}:v]fps={fps},settb=1/{fps},setpts=N,split[d0][d1]",
             f"[d0][r0]libvmaf=n_threads={worker.limits().threads}:n_subsample=5:"
-            f"log_fmt=json:log_path={folder}/vmaf.json[a]",
+            f"log_fmt=json:log_path={folder}/vmaf.json[a]"
+            if scored
+            else "[r0]nullsink;[d0]null[a]",
             f"[d1][r1]psnr=stats_file={folder}/psnr.txt[b]",
         ]
         worker.run(
@@ -250,7 +261,10 @@ def picture(root: Path, plan: dict, movie: Path) -> dict:
             + ["-filter_complex", ";".join(graph), "-map", "[a]", "-map", "[b]", "-f", "null", "-"],
             worker.limits().timeout,
         )
-        vmaf = json.loads((folder / "vmaf.json").read_text(encoding="utf8"))["pooled_metrics"]
+        vmaf = {}
+        if scored:
+            data = json.loads((folder / "vmaf.json").read_text(encoding="utf8"))
+            vmaf = data["pooled_metrics"]["vmaf"]
         found = re.findall(
             r"psnr_y:(\S+) psnr_u:(\S+) psnr_v:(\S+)", (folder / "psnr.txt").read_text()
         )
@@ -259,9 +273,11 @@ def picture(root: Path, plan: dict, movie: Path) -> dict:
     low = min(range(len(values)), key=values.__getitem__)
     return {
         "frames_compared": len(values),
-        "vmaf_mean": round(vmaf["vmaf"]["mean"], 2),
-        "vmaf_min": round(vmaf["vmaf"]["min"], 2),
-        "vmaf_sampling": "every fifth frame",
+        "vmaf_mean": round(vmaf["mean"], 2) if scored else None,
+        "vmaf_min": round(vmaf["min"], 2) if scored else None,
+        "vmaf_sampling": "every fifth frame"
+        if scored
+        else "not measured, this FFmpeg lacks libvmaf",
         "psnr_y_mean": round(sum(values) / len(values), 2),
         "psnr_y_min": round(values[low], 2),
         "psnr_y_min_frame": low,
@@ -294,8 +310,10 @@ def assess(root: Path, plan: dict, name: str, kind: str, quality=True) -> dict:
             failures.append("subtitles")
     if quality:
         report["quality"] = picture(root, plan, movie)
+        vmaf = report["quality"]["vmaf_mean"]
+        soft = report["quality"]["psnr_y_mean"] < PSNR_MEAN_FLOOR
         if (
-            report["quality"]["vmaf_mean"] < VMAF_FLOOR
+            (soft if vmaf is None else vmaf < VMAF_FLOOR)
             or report["quality"]["psnr_y_min"] < PSNR_FLOOR
             or report["quality"]["psnr_chroma_mean"] < CHROMA_FLOOR
         ):

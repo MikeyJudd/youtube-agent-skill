@@ -1,11 +1,7 @@
 # Local narration evaluation
 
-**Recommendation: trial Kokoro 82M first for quality and Piper with the `ljspeech` or `norman`
-voice as the lightweight alternative.** Both can run on the CPU and both have a usable
-commercial path. This replaces the earlier suggestion to start with Piper alone. Its own
-documentation now shows which voices to avoid, and Kokoro's weights carry one clear license.
-Neither engine is installed, no model was downloaded and nothing was heard. Quality comments
-below come from the publishers.
+**Default voice: Kokoro `am_michael`.** The owner chose it on 2026-12-30 by listening to sample
+C-standard in the blind comparison below. The other three voices stay available with `--voice`.
 
 Sources were read on 2026-12-30.
 
@@ -64,18 +60,71 @@ audio length), clipping, pauses and level drift. It cannot judge naturalness or 
 |pronunciation|38.5 s|0.0012|129|0.52 s|0.14 dB|
 
 Measured on Pantheon with `tests/narration_baseline.py`. This voice is mechanical and only a
-floor for comparison. Neural engines will be far slower.
+floor for comparison.
 
-## Proposed trial, needs approval
+## Trial results
 
-1. A separate virtual environment outside this checkout's `.venv`, on the data disk.
-2. Install `kokoro-onnx` with `kokoro-v1.0.onnx` and `voices-v1.0.bin`, and `piper-tts` with
-   the medium `ljspeech` and `norman` voices. Allow 2 GB. Pin versions, record every checksum and
-   save each model card.
-3. Run the three tests with two CPU threads and a 4 GiB ceiling. Record speed and peak memory.
-4. Listen blind at matched loudness. Pass marks: real-time factor under 1, no clipping, no
-   wrong words in the standard script, level drift under 1 dB.
-5. Build an adapter only for the winner, with voice and license recorded as a version 2
-   [rights record](RIGHTS.md) of origin `ai_generated`.
+Run on 2026-12-30 with two CPU threads on separate cores, through `production.speak` and the
+normal worker limits. Four voices ran at once, on different cores.
 
-No system packages, voice cloning, accounts or payments are involved.
+|Voice|Script|Audio|Real-time factor|Words per minute|Peak memory|Clipped|Drift|
+|---|---|---:|---:|---:|---:|---:|---:|
+|Kokoro af_heart|standard|76.3 s|0.87|178|673 MiB|0|-0.19 dB|
+|Kokoro af_heart|long, 7 passes|538.6 s|0.63|176|844 MiB|0|-0.02 dB|
+|Kokoro am_michael|standard|86.5 s|0.81|157|681 MiB|0|-0.07 dB|
+|Kokoro am_michael|long, 7 passes|609.5 s|0.60|156|870 MiB|0|0.00 dB|
+|Piper ljspeech|standard|81.7 s|0.13|166|371 MiB|0|0.68 dB|
+|Piper ljspeech|long, 7 passes|572.7 s|0.11|166|447 MiB|0|-0.09 dB|
+|Piper norman|standard|72.3 s|0.13|188|320 MiB|0|0.51 dB|
+|Piper norman|long, 7 passes|512.3 s|0.12|185|375 MiB|0|0.12 dB|
+
+A real-time factor of 0.63 means ten minutes of speech takes about six minutes. Memory includes
+the measuring process. Every voice met the pass marks set before the trial: factor under 1, no
+clipping and drift under 1 dB on the long script. **Correct words and naturalness were not
+checked by a program.** No speech recognizer was installed.
+
+Piper's default first touched full scale in every sentence, which also makes short sentences
+louder than long ones. The adapter turns that off.
+
+An 81-second 720p test video with the Kokoro voice passed sync (0 ms), captions (21 of 21) and
+speech level checks. Its picture was generated, not camera footage.
+
+### Listening result
+
+The owner compared the voices as A to D at similar loudness and chose C, Kokoro `am_michael`. No
+scores or notes on wrong words were recorded, so check pronunciation in each real script. The
+samples and their key are in `.narration/listen/`.
+
+## Use
+
+```bash
+python -m production.speak script.txt voice.wav
+```
+
+|Voice file|Voice|
+|---|---|
+|kokoro-male.json (default)|am_michael|
+|kokoro.json|af_heart|
+|piper.json, piper-male.json|ljspeech, norman|
+
+It writes `voice.wav`, `voice.srt` and `voice.rights.json` and never overwrites. Sentence times are
+exact. Cues within a sentence are shared out by length. Captions start at zero, so keep
+`delay_ms` at 0 in the render plan or move the captions by the same amount. The rights record
+starts unverified, unapproved and not commercial. The media step refuses it until a person has
+checked the license, added the saved model card as evidence and changed those fields.
+
+Text is not rewritten. Spell out anything a voice reads wrongly.
+
+## Installed files
+
+Everything is under `.narration/` (about 700 MB, ignored by Git) in its own Python environment.
+
+|Item|Version|Check|
+|---|---|---|
+|kokoro-onnx|0.7.0|Pinned, versions in `.narration/freeze.txt`|
+|piper-tts|1.9.3|Pinned|
+|Kokoro model and voices|release model-files-v1.1|SHA-256 matches GitHub's published digests|
+|Piper ljspeech and norman|piper-voices revision 8d2c956a|SHA-256 matches Hugging Face. Both cards say public domain and trained from scratch.|
+
+Voice files hold the checksums, and a changed model is refused. Piper and Kokoro's phonemizer
+are GPL-3.0 and stay outside this repository and its environment.

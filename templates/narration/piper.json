@@ -1,0 +1,17 @@
+{
+  "python": "@/.narration/venv/bin/python",
+  "engine": "piper",
+  "files": {
+    "model": {
+      "path": "@/.narration/models/ljspeech-medium.onnx",
+      "sha256": "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22"
+    },
+    "config": {
+      "path": "@/.narration/models/ljspeech-medium.onnx.json",
+      "sha256": "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860"
+    }
+  },
+  "voice": "en_US-ljspeech-medium",
+  "license": "Public domain dataset, LJ Speech",
+  "terms": "rhasspy/piper-voices model card at revision 8d2c956a, trained from scratch"
+}

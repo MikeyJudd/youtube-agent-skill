@@ -1,6 +1,6 @@
 # Remaining work in priority order
 
-Start with [the Claude Code handoff](HANDOFF.md). This is a backlog, not authorization to implement, install, publish or change the host. The working tree contains the uncommitted implementation.
+Start with [the Claude Code handoff](HANDOFF.md). This is a backlog, not authorization to implement, install, publish or change the host. The implementation is on `feature/production-platform`.
 
 |Priority and size|Acceptance and dependencies|Approval boundary|
 |---|---|---|
@@ -8,7 +8,7 @@ Start with [the Claude Code handoff](HANDOFF.md). This is a backlog, not authori
 |P1 small, GPU encoding|Try h264_vaapi on the Radeon GPU against libx264 at equal VMAF. Add an encoder option only if it is clearly faster at acceptable quality.|Approve packages and adding jarvis to the render group (sudo).|
 |P1 small, recovery|Rehearse one real reboot during a render with a workspace copy|Approve the reboot and any deletion.|
 |P1 medium, evidence|Review platform assumptions against official sources, add structured per-claim review evidence, test conflicting snapshots and record collection timestamps|Approve public documentation access and licensed fixtures|
-|P2 small, local narration|Run the trial in NARRATION.md with Kokoro and two public-domain Piper voices on the prepared scripts|Approve packages, voices and about 2 GB of downloads.|
+|P2 small, local narration|Done, with Kokoro am_michael as the default. Next, check a full real script word by word.|An approved script, and rights approval for the voice.|
 |P2 small, quality|Run the updated CI matrix, verify package provenance and pin transitive dependencies by hash. Increase coverage floor as weak CLI paths gain tests|Review package sources before upgrades|
 |P2 medium, workflow|Add explicit manual task queue, dispatch remaining tools, schema migrations, retry diagnostics and revision-specific profile snapshots. Test crash and concurrent replay|Review paths, resource limits and data retention|
 |P2 medium, providers|Choose one narration adapter, typed input script digest, voice rights, quote and budget ceiling, output file and provenance. Simulate timeout and duplicate calls. Repeat for visuals|Explicit vendor, data sharing, voice consent, secrets and spending approval|
